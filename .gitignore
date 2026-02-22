@@ -1,0 +1,26 @@
+.vscode/
+.idea/
+.env
+venv/
+/.env
+.env
+help.js
+/backend/.env
+/frontend/.env
+/frontend/amplify
+# /frontend/src/aws-exports.js
+
+/backend/venv
+
+/frontend/node_modules
+/frontend/build
+/frontend/dist
+/backend/**/__pycache__/
+
+/.dockerignore
+
+/.env
+/help
+docker-compose-multiapp.yml
+Multiapp Money+Quiz/help.js
+Multiapp Money+Quiz/.env
