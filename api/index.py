@@ -20,6 +20,9 @@ CORS(app)
 COGNITO_REGION = os.getenv("AWS_REGION")
 USER_POOL_ID = os.getenv("COGNITO_USER_POOL_ID")
 APP_CLIENT_ID = os.getenv("COGNITO_CLIENT_ID")
+COGNITO_ISSUER = (
+    f"https://cognito-idp.{COGNITO_REGION}.amazonaws.com/{USER_POOL_ID}"
+)
 
 # Download JWKS (public keys for Cognito)
 keys_url = f"https://cognito-idp.{COGNITO_REGION}.amazonaws.com/{USER_POOL_ID}/.well-known/jwks.json"
@@ -29,7 +32,7 @@ jwks = response.json()["keys"]
 
 def require_auth(token: str):
     """
-    Verifies the Cognito ID token.
+    Verifies a Cognito access or ID token.
     Returns decoded payload if valid, else None.
     """
     try:
@@ -37,8 +40,32 @@ def require_auth(token: str):
         header = jwt.get_unverified_header(token)
         key = next(k for k in jwks if k["kid"] == header["kid"])
 
-        # Decode and verify token
-        payload = jwt.decode(token, key, algorithms=["RS256"], audience=APP_CLIENT_ID)
+        # Verify the signature, expiry, and Cognito user-pool issuer first.
+        # Cognito access tokens use `client_id`; ID tokens use `aud`.
+        payload = jwt.decode(
+            token,
+            key,
+            algorithms=["RS256"],
+            issuer=COGNITO_ISSUER,
+            options={"verify_aud": False},
+        )
+
+        token_use = payload.get("token_use")
+        if token_use == "access":
+            if payload.get("client_id") != APP_CLIENT_ID:
+                raise ValueError("Invalid access-token client_id")
+        elif token_use == "id":
+            audience = payload.get("aud")
+            valid_audience = (
+                APP_CLIENT_ID in audience
+                if isinstance(audience, list)
+                else audience == APP_CLIENT_ID
+            )
+            if not valid_audience:
+                raise ValueError("Invalid ID-token audience")
+        else:
+            raise ValueError("Invalid token_use")
+
         return payload
     except Exception as e:
         print("Auth error:", e)
